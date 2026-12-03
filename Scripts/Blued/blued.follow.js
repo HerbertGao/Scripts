@@ -1,7 +1,7 @@
 const url = ($request && $request.url) || '';
 const KEY = 'blued_following';
-const HOME_RE = /^https:\/\/social\.irisgw\.cn\/users\/(\d+)$/;
-const MAX_PAGES = 20; // shortcut: 超过 20 页就放弃，避免把主页响应拖太久
+const MORE_RE = /^https:\/\/social\.irisgw\.cn\/users\/(\d+)\/more\/ios(?:\?|$)/;
+const MAX_PAGES = 20; // shortcut: 超过 20 页就放弃，避免把响应拖太久
 
 function header(name) {
   const headers = ($request && $request.headers) || {};
@@ -184,13 +184,13 @@ function noteFail(state, owner, count, text) {
 }
 
 async function handle() {
-  const match = String(url).match(HOME_RE);
+  const match = String(url).match(MORE_RE);
   if (!match) return;
   const owner = match[1];
   let body;
   try { body = JSON.parse(($response && $response.body) || ''); } catch { return; }
-  const user = body && body.data && body.data[0];
-  if (!user || String(user.uid) !== owner) return;
+  const user = body && body.code === 200 && body.data && body.data[0] && body.data[0].user;
+  if (!user) return;
   const count = user.followed_count;
   if (typeof count !== 'number' || !Number.isInteger(count) || count < 0) return;
 
@@ -199,12 +199,12 @@ async function handle() {
   if (saved && saved.count === count) return;
 
   const now = Date.now();
-  // shortcut: 两次主页撞在一起时，30 秒内的第二次不重复拉
+  // shortcut: 两次请求撞在一起时，30 秒内的第二次不重复拉
   const busyAt = state.busy && state.busy.owner === owner ? state.busy.at : null;
   if (typeof busyAt === 'number' && now >= busyAt && now - busyAt < 30000) return;
   const auth = header('authorization');
   if (!auth) {
-    noteFail(state, owner, count, '主页请求没有 authorization，没法拉名单');
+    noteFail(state, owner, count, '请求没有 authorization，没法拉名单');
     return;
   }
   const pending = {};

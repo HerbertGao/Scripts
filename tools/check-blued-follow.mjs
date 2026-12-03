@@ -5,32 +5,40 @@ import vm from 'node:vm';
 
 const read = path => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const source = read('Scripts/Blued/blued.follow.js');
-const RULE = String.raw`^https:\/\/social\.irisgw\.cn\/users\/\d+$`;
+const RULE = String.raw`^https:\/\/social\.irisgw\.cn\/users\/\d+\/more\/ios(?:\?|$)`;
 const files = [
   'Surge/blued.follow.module',
   'Shadowrocket/blued.follow.module',
   'QuantumultX/blued.follow.conf',
   'Stash/Blued.follow.stoverride',
 ];
-const hit = 'https://social.irisgw.cn/users/28205015';
+const hit = 'https://social.irisgw.cn/users/28205015/more/ios?v=2';
+const hits = [hit, 'https://social.irisgw.cn/users/28205015/more/ios'];
 const miss = [
+  'https://social.irisgw.cn/users/28205015',
   'https://social.irisgw.cn/users/28205015/followed?page=1&sort=default',
   'https://social.irisgw.cn/users/28205015/secretly_followed?page=1&sort=default',
-  'https://social.irisgw.cn/users/28205015/more/ios?v=2',
+  'https://social.irisgw.cn/users/28205015/more/ios/extra',
   'https://social.irisgw.cn/users/28205015?from=profile',
-  'https://argo.blued.cn/users/28205015',
+  'https://argo.blued.cn/users/28205015/more/ios?v=2',
 ];
+const profileRule = new RegExp(
+  read('Surge/blued.module').split('\n').find(l => l.includes('blued.profile.js')).match(/\^https:[^\s,]+/)[0]
+);
 for (const file of files) {
   const text = read(file);
-  assert.ok(text.includes(RULE), `${file}: missing homepage rule`);
+  assert.ok(text.includes(RULE), `${file}: missing more/ios rule`);
   const rule = new RegExp(RULE);
-  assert.equal(rule.test(hit), true, file);
+  for (const url of hits) {
+    assert.equal(rule.test(url), true, `${file}: missed ${url}`);
+    assert.equal(profileRule.test(url), false, `${file}: collides with blued.profile.js on ${url}`);
+  }
   for (const url of miss) assert.equal(rule.test(url), false, `${file}: overmatched ${url}`);
   assert.ok(text.includes('social.irisgw.cn'), `${file}: missing MITM host`);
 }
 
 const user = (uid, name, note = '', avatar) => ({ uid, name, note, avatar });
-const home = (uid, count) => ({ code: 200, data: [{ uid, followed_count: count }] });
+const more = count => ({ code: 200, data: [{ user: { followed_count: count } }] });
 const listPage = (users, hasmore) => ({ code: 200, data: users, extra: { hasmore } });
 
 async function replay({ url = hit, body, store = {}, headers = { authorization: 'Basic x', 'User-Agent': 'Blued' }, pages = {}, write = true, client = 'surge', token = true, status = 200 }) {
@@ -90,7 +98,7 @@ const pages = {
   2: listPage([user(3, '丙')], 0),
 };
 
-let r = await replay({ body: home(28205015, 3), pages });
+let r = await replay({ body: more(3), pages });
 assert.equal(r.calls.length, 2);
 assert.equal(r.messages.length, 0, 'the first snapshot stays quiet');
 assert.equal(r.store.saved.count, 3);
@@ -101,12 +109,12 @@ assert.equal(r.calls[0].headers.authorization, 'Basic x');
 assert.equal(r.calls[0].headers['user-agent'], 'Blued');
 
 const saved = r.store;
-r = await replay({ body: home(28205015, 3), store: saved, pages });
+r = await replay({ body: more(3), store: saved, pages });
 assert.equal(r.calls.length, 0, 'an unchanged count must not pull the list');
 assert.equal(r.messages.length, 0);
 
 r = await replay({
-  body: home(28205015, 4),
+  body: more(4),
   store: saved,
   pages: { 1: listPage([user(1, '甲'), user(3, '丙'), user(4, '丁'), user(5, '戊')], 0) },
 });
@@ -116,7 +124,7 @@ assert.ok(r.store.saved.people['4']);
 assert.equal(r.store.saved.count, 4);
 
 r = await replay({
-  body: home(28205015, 2),
+  body: more(2),
   store: saved,
   pages: { 1: listPage([user(1, '甲'), user(3, '丙')], 0) },
 });
@@ -141,7 +149,7 @@ assert.equal(created.source, 'profile');
 assert.deepEqual(Object.keys(r.store.saved.people), ['1', '3']);
 
 r = await replay({
-  body: home(28205015, 2),
+  body: more(2),
   store: saved,
   pages: { 1: listPage([user(1, '甲'), user(3, '丙')], 0) },
   token: false,
@@ -152,7 +160,7 @@ assert.equal(r.messages[0][3].url, undefined);
 assert.equal(r.messages[0][3]['media-url'], 'https://img.example/2.jpg');
 
 r = await replay({
-  body: home(28205015, 2),
+  body: more(2),
   store: saved,
   pages: { 1: listPage([user(1, '甲'), user(2, '乙', '备注乙'), user(3, '丙')], 0) },
 });
@@ -161,23 +169,23 @@ assert.equal(r.store.saved.count, 3);
 assert.doesNotMatch(JSON.stringify(r.messages), /乙（uid/);
 
 r = await replay({
-  body: home(8, 1),
+  body: more(1),
   store: saved,
   pages: { 1: listPage([user(9, '别的号')], 0) },
-  url: 'https://social.irisgw.cn/users/8',
+  url: 'https://social.irisgw.cn/users/8/more/ios?v=2',
 });
 assert.equal(r.messages.length, 0, 'another account is a new baseline, not a disappearance');
 assert.equal(r.store.saved.owner, '8');
 assert.doesNotMatch(JSON.stringify(r.messages), /甲|乙/);
 
-r = await replay({ body: home(28205015, 1), store: saved, pages: { 1: listPage([user(1, '甲')], 1) } });
+r = await replay({ body: more(1), store: saved, pages: { 1: listPage([user(1, '甲')], 1) } });
 assert.equal(r.messages[0][1], '名单没拉全');
 assert.deepEqual(r.store.saved, saved.saved);
-r = await replay({ body: home(28205015, 1), store: r.store, pages: { 1: listPage([user(1, '甲')], 1) } });
+r = await replay({ body: more(1), store: r.store, pages: { 1: listPage([user(1, '甲')], 1) } });
 assert.equal(r.messages.length, 0, 'the same failed count does not notify again');
 
 r = await replay({
-  body: { code: 200, data: [{ uid: 28205015, followed_count: null }] },
+  body: { code: 200, data: [{ user: { followed_count: null } }] },
   store: saved,
   pages,
 });
@@ -186,7 +194,16 @@ assert.equal(r.messages.length, 0);
 assert.deepEqual(r.store, saved);
 
 r = await replay({
-  body: home(28205015, 2),
+  body: { code: 500, data: [{ user: { followed_count: 2 } }] },
+  store: saved,
+  pages: { 1: listPage([user(1, '甲'), user(3, '丙')], 0) },
+});
+assert.equal(r.calls.length, 0, 'non-200 code must not pull');
+assert.equal(r.messages.length, 0);
+assert.deepEqual(r.store, saved);
+
+r = await replay({
+  body: more(2),
   store: saved,
   pages: { 1: listPage([user(1, '甲'), { name: '坏行' }], 0) },
 });
@@ -196,7 +213,7 @@ assert.doesNotMatch(JSON.stringify(r.messages), /乙/);
 
 for (const status of [500, 199, 0]) {
   r = await replay({
-    body: home(28205015, 2),
+    body: more(2),
     store: saved,
     pages: { 1: listPage([user(1, '甲'), user(3, '丙')], 0) },
     status,
@@ -207,36 +224,36 @@ for (const status of [500, 199, 0]) {
 }
 
 r = await replay({
-  body: home(28205015, 2),
+  body: more(2),
   store: saved,
   pages: { 1: listPage([user(1, '甲')], 0) },
 });
 assert.equal(r.messages[0][1], '名单没拉全', 'a short final page must not announce the rest as gone');
 assert.deepEqual(r.store.saved, saved.saved);
 
-r = await replay({ body: home(28205015, 3), store: {}, pages, headers: {} });
+r = await replay({ body: more(3), store: {}, pages, headers: {} });
 assert.equal(r.calls.length, 0);
 assert.equal(r.messages[0][1], '名单没拉全');
 
-r = await replay({ body: home(28205015, 3), store: {}, pages, write: false });
+r = await replay({ body: more(3), store: {}, pages, write: false });
 assert.equal(r.messages[0][1], '记录失败');
 assert.deepEqual(r.store, {});
 
 for (const url of miss) {
-  r = await replay({ url, body: home(28205015, 0), store: saved, pages });
+  r = await replay({ url, body: more(0), store: saved, pages });
   assert.equal(r.calls.length, 0, url);
   assert.equal(r.messages.length, 0, url);
   assert.deepEqual(r.store, saved);
 }
 
 r = await replay({
-  body: home(28205015, 2),
+  body: more(2),
   store: { saved: saved.saved, busy: { owner: '28205015', at: 1000 + 60000 } },
   pages: { 1: listPage([user(1, '甲'), user(3, '丙')], 0) },
 });
 assert.equal(r.messages[0][1], '乙（uid 2）', 'a future busy timestamp must not stick the lock');
 
-r = await replay({ body: home(28205015, 3), pages, client: 'qx' });
+r = await replay({ body: more(3), pages, client: 'qx' });
 assert.equal(r.calls.length, 2);
 assert.equal(r.store.saved.count, 3);
 
