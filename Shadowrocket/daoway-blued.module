@@ -1,0 +1,16 @@
+#!url=https://raw.githubusercontent.com/HerbertGao/Scripts/dev/Shadowrocket/daoway-blued.module
+#!name= 到位×Blued 匹配
+#!desc= 打开到位技师主页，匹配 Blued 附近的人并推送。需开启 HTTPS 解密（安装并信任证书），并先打开一次 Blued 附近的人。Shadowrocket 无 HTTP API，点击后在请求内联完成匹配（遥测请求挂起数秒，不影响 App）。
+#!category=HerbertGao's Scripts
+
+[Rule]
+URL-REGEX,^https:\/\/api\.daoway\.cn\/daoway\/rest\/technician\/v2\/\d+\/by_buyer,DIRECT
+URL-REGEX,^https:\/\/social\.irisgw\.cn\/users\?,DIRECT
+
+[Script]
+到位坐标缓存 = type=http-request, pattern=^https:\/\/api\.daoway\.cn\/daoway\/rest\/technician\/v2\/\d+\/by_buyer(?:\?.*)?$, script-path=https://raw.githubusercontent.com/HerbertGao/Scripts/dev/Scripts/Daoway/daoway-blued.js?v=27
+到位点击触发 = type=http-request, pattern=^https:\/\/api\.daoway\.cn\/daoway\/rest\/technician\/\d+\/click(?:\?.*)?$, script-path=https://raw.githubusercontent.com/HerbertGao/Scripts/dev/Scripts/Daoway/daoway-blued.js?v=27, timeout=60
+Blued凭证缓存 = type=http-request, pattern=^https:\/\/social\.irisgw\.cn\/users(?:\?.*)?$, script-path=https://raw.githubusercontent.com/HerbertGao/Scripts/dev/Scripts/Daoway/daoway-blued.js?v=27
+
+[MITM]
+hostname = %APPEND% api.daoway.cn,social.irisgw.cn

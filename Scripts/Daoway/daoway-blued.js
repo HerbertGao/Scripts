@@ -549,10 +549,23 @@ if (typeof $request !== "undefined" && $request.url) {
     // C) click 埋点 = 用户点开了这位 (确定性)
     const mc = url.match(/technician\/(\d+)\/click/);
     if (mc) {
-      if (!HTTP_API || HTTP_API === "{{{HTTP_API}}}") throw new Error("请填写模块必填参数 HTTP_API，并开启 Surge HTTP API");
       const geo = readJSON(DW_GEO_KEY);
       if (geo && geo.lat) {
         log("[到位×Blued] 点击技师 dwid=" + mc[1]);
+        if ($.isShadowrocket()) {
+          // SR 无 HTTP API: 内联跑匹配后放行。click 是遥测请求, App 不依赖其响应渲染;
+          // 脚本行需配 timeout=60 (WebView 引擎, 匹配约 3-8s)
+          const pushed = readJSON(PUSHED_KEY);
+          if (pushed && pushed.dwid === mc[1] && Date.now() - pushed.t < 10000) { log("10s 内已推过, 跳过"); return $.done({}); }
+          if (!$.setdata(JSON.stringify({ dwid: mc[1], t: Date.now() }), PUSHED_KEY)) log("dw_pushed 写入失败");
+          (async () => {
+            try { await runMatch(mc[1], geo.lat, geo.lng); }
+            catch (e) { $.logErr(e, "FATAL"); $.msg("到位匹配没跑成", "", String(e && e.message || e)); }
+            $.done({});
+          })();
+          return;
+        }
+        if (!HTTP_API || HTTP_API === "{{{HTTP_API}}}") throw new Error("请填写模块必填参数 HTTP_API，并开启 Surge HTTP API");
         const q = (readJSON(QUEUE_KEY) || []).filter(x => x.dwid !== mc[1]);
         q.push({ dwid: mc[1], lat: geo.lat, lng: geo.lng });
         if (!$.setdata(JSON.stringify(q.slice(-QUEUE_CAP)), QUEUE_KEY)) log("dw_click_queue 写入失败");
