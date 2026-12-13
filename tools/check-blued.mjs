@@ -121,6 +121,25 @@ for (const [height, weight, bmi] of bmiCases) {
   assert.deepEqual(messages[0].slice(0, 3), ['Blued fixture (uid 123)', subtitle, '']);
   assert.deepEqual(writes, []);
 }
+const roleCases = [
+  ['1', '1'],
+  ['0', '0'],
+  ['0.5', '0.5'],
+  ['0.25', '偏0'],
+  ['0.75', '偏1'],
+  ['side', 'Side'],
+  ['Side', 'Side'],
+  [-1, '其它'],
+  [-2, '其它'],
+  ['', '其它'],
+  [undefined, '其它'],
+];
+for (const [role, expected] of roleCases) {
+  const { messages, writes } = await replay(profiles[1], { role });
+  assert.equal(messages.length, 1, `role ${role}`);
+  assert.equal(messages[0][1], expected, `role ${role}`);
+  assert.deepEqual(writes, [], `role ${role}`);
+}
 const tag = (name, id = 'fixture') => ({ name, id });
 const matchCases = [
   {
@@ -172,4 +191,4 @@ for (const { name, self, tags, expected } of matchCases) {
   assert.equal(messages[0][2], expected.join('\n'), name);
   assert.deepEqual(writes, [], name);
 }
-process.stdout.write(`Blued checks passed: ${files.length} configurations, legacy/new hosts, path boundaries, profile notifications/cache, ${bmiCases.length} BMI cases, ${matchCases.length} tag matching cases.\n`);
+process.stdout.write(`Blued checks passed: ${files.length} configurations, legacy/new hosts, path boundaries, profile notifications/cache, ${bmiCases.length} BMI cases, ${roleCases.length} role cases, ${matchCases.length} tag matching cases.\n`);
