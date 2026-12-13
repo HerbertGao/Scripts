@@ -59,12 +59,14 @@ function bmiText(height, weight) {
   return Number.isFinite(bmi) && bmi > 0 ? ` / BMI ${bmi.toFixed(1)}` : '';
 }
 
-// 型号：role 仅 1 / 0 / 0.5 / Side 有效，其余（-1/-2/空）显示"其它"
+// 型号：role 为 1 / 0 / 0.5 / 0.25(偏0) / 0.75(偏1) / Side 有效，其余（-1/-2/空）显示"其它"
 function roleText(role) {
   switch (String(role)) {
     case '1': return '1';
     case '0': return '0';
     case '0.5': return '0.5';
+    case '0.25': return '偏0';
+    case '0.75': return '偏1';
     case 'side':
     case 'Side': return 'Side';
     default: return '其它';
